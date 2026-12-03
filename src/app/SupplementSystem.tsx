@@ -816,6 +816,7 @@ function SupplementSystem() {
 
 
     setUser(userData);
+    window.dispatchEvent(new Event("byse-auth-changed"));
 
     setLoading(true);
 
@@ -890,8 +891,8 @@ function SupplementSystem() {
     setVisitedTabs(["pdv"]);
 
     localStorage.removeItem("byse_token");
-
     localStorage.removeItem("byse_user");
+    window.dispatchEvent(new Event("byse-auth-changed"));
 
 
 

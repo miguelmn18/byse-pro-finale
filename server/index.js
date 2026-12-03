@@ -15,6 +15,7 @@ import makeWASocket, {
   DisconnectReason,
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
+import registerSuzyRoutes from "./routes/suzy.routes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -3073,6 +3074,106 @@ app.put(
 // PRÉ-TREINO
 // ==========================================
 
+// ==========================================
+// CONTROLE DO CICLO MENSAL DO PRÉ-TREINO
+// ==========================================
+
+// ==========================================
+// CICLO MENSAL DO PRÉ-TREINO
+// Fuso horário: America/Sao_Paulo
+// ==========================================
+
+const getPreTreinoMonthStart = () => {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+  }).formatToParts(new Date());
+
+  const year = parts.find((p) => p.type === "year")?.value;
+  const month = parts.find((p) => p.type === "month")?.value;
+
+  return `${year}-${month}-01`;
+};
+
+async function ensurePreTreinoMonthlyCycle(userId) {
+  const monthStart = getPreTreinoMonthStart();
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+
+    // Impede que duas requisições simultâneas executem
+    // a reinicialização duas vezes para a mesma loja.
+    await client.query(
+      "SELECT pg_advisory_xact_lock(hashtext($1))",
+      [`pre_treino_cycle:${userId}`]
+    );
+
+    const stateResult = await client.query(
+      `SELECT state
+       FROM user_app_states
+       WHERE user_id=$1
+         AND state_key='pre_treino_cycle'
+       FOR UPDATE`,
+      [userId]
+    );
+
+    const savedState = stateResult.rows[0]?.state;
+
+    const state =
+      savedState && typeof savedState === "object"
+        ? savedState
+        : json(savedState, {});
+
+    const lastCycle = state?.monthStart || null;
+
+    // Só executa quando detectar um novo mês.
+    if (lastCycle !== monthStart) {
+
+      // Reinicia o pagamento das mensalidades.
+      // Não apaga clientes, produtos nem registros de consumo.
+      await client.query(
+        `UPDATE pre_treino_clientes
+         SET status_mensalidade = 'Pendente (Não Pago)'
+         WHERE user_id=$1
+           AND tipo='mensal'`,
+        [userId]
+      );
+
+      // Salva o mês processado para não repetir a operação.
+      await client.query(
+        `INSERT INTO user_app_states (
+           user_id,
+           state_key,
+           state,
+           updated_at
+         )
+         VALUES ($1, 'pre_treino_cycle', $2::jsonb, NOW())
+         ON CONFLICT (user_id, state_key)
+         DO UPDATE SET
+           state = EXCLUDED.state,
+           updated_at = NOW()`,
+        [
+          userId,
+          JSON.stringify({ monthStart })
+        ]
+      );
+    }
+
+    await client.query("COMMIT");
+
+    return monthStart;
+
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+
+  } finally {
+    client.release();
+  }
+}
+
 
 app.get("/api/pre-treino/products", authMiddleware, async (req, res) => {
   try {
@@ -3374,54 +3475,110 @@ app.delete(
 );
 
 
+
+// ==========================================
+// PRÉ-TREINO - BUSCAR REGISTROS
+// Mês atual ou histórico completo
+// ==========================================
+// ==========================================
+// PRÉ-TREINO - BUSCAR REGISTROS
+// Mês atual ou histórico completo
+// ==========================================
+
 app.get("/api/pre-treino/records", authMiddleware, async (req, res) => {
   try {
-    const r = await pool.query(
-      `SELECT *
-       FROM pre_treino_registros
-       WHERE user_id=$1
-       ORDER BY created_at DESC`,
-      [req.user.id],
-    );
+    const userId = req.user.id;
+    const showAll = req.query.period === "all";
 
-    res.json(
-      r.rows.map((x) => ({
-        id: x.id,
-        customerId: x.customer_id,
-        customer_id: x.customer_id,
-        customerName: x.nome_cliente,
-        customer_name: x.nome_cliente,
-        nome_cliente: x.nome_cliente,
-        customerPhone: x.telefone_cliente,
-        customer_phone: x.telefone_cliente,
-        telefone_cliente: x.telefone_cliente,
-        productId: x.produto_id,
-        produto_id: x.produto_id,
-        productName: x.nome_produto,
-        product_name: x.nome_produto,
-        nome_produto: x.nome_produto,
-        cost: Number(x.custo || 0),
-        custo: Number(x.custo || 0),
-        value: Number(x.valor || 0),
-        valor: Number(x.valor || 0),
-        type: x.tipo_consumo || "avulso",
-        tipo_consumo: x.tipo_consumo || "avulso",
-        date: x.data,
-        data: x.data,
-        time: x.horario,
-        horario: x.horario,
-        createdAt: x.created_at,
-        created_at: x.created_at,
-      })),
-    );
-  } catch (e) {
-    console.error("[PRE-TREINO RECORDS GET]", e);
+    // Verifica a virada mensal da loja.
+    const monthStart = await ensurePreTreinoMonthlyCycle(userId);
 
-    res.status(500).json({
+    let query;
+    let params;
+
+    if (showAll) {
+      // Histórico completo.
+      query = `
+        SELECT *
+        FROM pre_treino_registros
+        WHERE user_id = $1
+        ORDER BY data DESC, created_at DESC
+      `;
+
+      params = [userId];
+
+    } else {
+      // Converte a coluna VARCHAR para DATE antes de comparar.
+      query = `
+        SELECT *
+        FROM pre_treino_registros
+        WHERE user_id = $1
+          AND TO_DATE(data, 'YYYY-MM-DD') >= $2::date
+          AND TO_DATE(data, 'YYYY-MM-DD') < ($2::date + INTERVAL '1 month')
+        ORDER BY data DESC, created_at DESC
+      `;
+
+      params = [userId, monthStart];
+    }
+
+    const result = await pool.query(query, params);
+
+    const records = result.rows.map((x) => ({
+      id: x.id,
+
+      customerId: x.customer_id,
+      customer_id: x.customer_id,
+      customerName: x.nome_cliente,
+      customer_name: x.nome_cliente,
+      nome_cliente: x.nome_cliente,
+
+      customerPhone: x.telefone_cliente,
+      customer_phone: x.telefone_cliente,
+      telefone_cliente: x.telefone_cliente,
+
+      productId: x.produto_id,
+      produto_id: x.produto_id,
+      productName: x.nome_produto,
+      product_name: x.nome_produto,
+      nome_produto: x.nome_produto,
+
+      cost: Number(x.custo || 0),
+      custo: Number(x.custo || 0),
+
+      value: Number(x.valor || 0),
+      valor: Number(x.valor || 0),
+
+      type: x.tipo_consumo || "avulso",
+      tipo_consumo: x.tipo_consumo || "avulso",
+
+      date: x.data,
+      data: x.data,
+
+      time: x.horario,
+      horario: x.horario,
+
+      createdAt: x.created_at,
+      created_at: x.created_at,
+    }));
+
+    return res.json(records);
+
+  } catch (error) {
+    console.error("[PRE-TREINO RECORDS GET]", {
+      message: error.message,
+      code: error.code,
+      detail: error.detail,
+      stack: error.stack,
+    });
+
+    return res.status(500).json({
       error: "Erro ao buscar registros de pré-treino.",
+      details: error.message,
+      code: error.code || null,
     });
   }
 });
+
 
 app.post("/api/pre-treino/records", authMiddleware, async (req, res) => {
   try {
