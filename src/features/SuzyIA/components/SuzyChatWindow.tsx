@@ -8,7 +8,7 @@ export default function SuzyChatWindow({onClose}:{onClose:()=>void}) {
   const {conversations,messages,loading,loadingHistory,error,send,openConversation,newConversation,remove}=useSuzy();
   const [value,setValue]=useState(""); const [history,setHistory]=useState(false);
   const bottom=useRef<HTMLDivElement>(null);
-  useEffect(()=>bottom.current?.scrollIntoView({behavior:"smooth"}),[messages,loading]);
+  useEffect(()=>{bottom.current?.scrollIntoView({behavior:"smooth"});},[messages,loading]);
   const submit=(e:FormEvent)=>{e.preventDefault();const v=value.trim();if(!v||loading)return;setValue("");void send(v);};
   return <section className="suzy-chat" role="dialog" aria-label="Suzy IA">
     <header className="suzy-head">
