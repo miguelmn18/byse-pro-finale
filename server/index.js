@@ -4222,6 +4222,29 @@ cron.schedule(
 );
 
 // ==========================================
+// SUZY IA (agente com acesso somente leitura aos dados da loja)
+// ==========================================
+
+registerSuzyRoutes(app, { pool, authMiddleware });
+
+async function applySuzyMigration() {
+  const file = path.resolve(__dirname, "migrations/suzy.sql");
+  if (!fs.existsSync(file)) {
+    console.warn("[SUZY] migrations/suzy.sql não encontrado; tabelas não foram criadas.");
+    return;
+  }
+  const sql = fs.readFileSync(file, "utf8");
+  try {
+    await pool.query(sql);
+  } catch (err) {
+    // Alguns provedores bloqueiam CREATE EXTENSION; no PostgreSQL 13+ não é necessário.
+    const withoutExtension = sql.replace(/CREATE EXTENSION[^;]*;/gi, "");
+    await pool.query(withoutExtension);
+  }
+  console.log("[SUZY] Tabelas verificadas.");
+}
+
+// ==========================================
 // INICIALIZAÇÃO
 // ==========================================
 
@@ -4229,6 +4252,12 @@ try {
   await initDb();
 } catch (err) {
   console.error("[INIT DB ERROR] Falha ao inicializar o banco de dados:", err);
+}
+
+try {
+  await applySuzyMigration();
+} catch (err) {
+  console.error("[SUZY MIGRATION ERROR]", err);
 }
 
 const httpServer = app.listen(PORT, "0.0.0.0", () => {

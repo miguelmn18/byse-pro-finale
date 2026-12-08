@@ -2,6 +2,7 @@ import React, { FormEvent, useEffect, useRef, useState } from "react";
 import { Bot, ChevronDown, History, Plus, Send, Trash2, X } from "lucide-react";
 import { useSuzy } from "../hooks/useSuzy";
 import SuzyMessage from "./SuzyMessage";
+import SuzySuggestions from "./SuzySuggestions";
 
 export default function SuzyChatWindow({onClose}:{onClose:()=>void}) {
   const {conversations,messages,loading,loadingHistory,error,send,openConversation,newConversation,remove}=useSuzy();
@@ -27,8 +28,8 @@ export default function SuzyChatWindow({onClose}:{onClose:()=>void}) {
     <main className="suzy-body">
       {loadingHistory?<p className="suzy-muted">Carregando...</p>:messages.length===0?<div className="suzy-welcome">
         <div className="suzy-welcome-mark">✦</div><h2>Olá! Como posso ajudar?</h2>
-        <p>Posso orientar você na gestão da sua loja. À medida que conectarmos as ferramentas, também poderei consultar os dados autorizados do seu BYSE PRO.</p>
-        {["Como você pode me ajudar na gestão da loja?","Quais indicadores devo acompanhar nas vendas?","Como organizar melhor meu estoque?"].map(q=><button key={q} onClick={()=>void send(q)}>{q}</button>)}
+        <p>Consulto os dados reais da sua loja no BYSE PRO: vendas, estoque, clientes, cashback, fiados e finanças. É só perguntar.</p>
+        <SuzySuggestions onPick={q=>void send(q)}/>
       </div>:messages.map(m=><SuzyMessage key={m.id} message={m}/>)}
       {loading&&<div className="suzy-thinking"><i/><i/><i/> Suzy está pensando…</div>}
       {error&&<div className="suzy-error">{error}</div>}<div ref={bottom}/>

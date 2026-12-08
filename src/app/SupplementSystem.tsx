@@ -165,6 +165,8 @@ import { PreTreino } from "../features/preTreino";
 import { PublicCatalog } from "../features/PublicCatalog";
 import { CancelarVendas } from "../features/CancelarVendas";
 import { CRM } from "../features/CRM";
+import "../features/SuzyIA/utils/pwaGuard";
+import SuzyFloatingButton from "../features/SuzyIA/components/SuzyFloatingButton";
 
 
 
@@ -2520,6 +2522,9 @@ function SupplementSystem() {
 
         </div>
 
+
+        {/* Suzy IA: botão flutuante (só aparece com login) */}
+        <SuzyFloatingButton />
       </div>
 
     );
@@ -2924,6 +2929,9 @@ function SupplementSystem() {
 
       </div>
 
+
+      {/* Suzy IA: botão flutuante (só aparece com login) */}
+      <SuzyFloatingButton />
     </div>
 
   );
