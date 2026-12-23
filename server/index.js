@@ -22,6 +22,8 @@ import registerTeamRoutes, {
   toEmployee,
 } from "./routes/team.routes.js";
 import registerAnalyticsRoutes from "./routes/analytics.routes.js";
+import registerBrandRoutes from "./routes/brand.routes.js";
+import registerOrderRoutes from "./routes/orders.routes.js";
 import { employeeCanAccess } from "./auth/permissions.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -4396,6 +4398,8 @@ cron.schedule(
 registerSuzyRoutes(app, { pool, authMiddleware });
 registerTeamRoutes(app, { pool, authMiddleware });
 registerAnalyticsRoutes(app, { pool, authMiddleware });
+registerBrandRoutes(app, { pool, authMiddleware });
+registerOrderRoutes(app, { pool, authMiddleware, normalizeStockLocation, jwtSecret: JWT_SECRET });
 
 async function applySuzyMigration() {
   const file = path.resolve(__dirname, "migrations/suzy.sql");

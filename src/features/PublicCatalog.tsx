@@ -63,6 +63,8 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
   const [paymentMethod, setPaymentMethod] = useState('Dinheiro / espécie');
   const [orderDelivery, setOrderDelivery] = useState('Retirada');
   const [detailAddedNotice, setDetailAddedNotice] = useState('');
+  const [acceptedOrder, setAcceptedOrder] = useState<{ whatsappUrl: string; code: string } | null>(null);
+  const orderIdRef = useRef('');
 
   // Controle da seleção de sabores.
   const [selectedFlavorProduct, setSelectedFlavorProduct] =
@@ -513,6 +515,17 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
     setFlavorNotice('');
   };
 
+  // Carrinho alterado = pedido novo.
+  useEffect(() => { orderIdRef.current = ''; }, [cart]);
+
+  // Depois do aviso de pedido aceito, abre o WhatsApp na mesma aba
+  // (uma aba nova aberta com atraso seria bloqueada pelo navegador).
+  useEffect(() => {
+    if (!acceptedOrder) return;
+    const timer = window.setTimeout(() => window.location.assign(acceptedOrder.whatsappUrl), 2200);
+    return () => window.clearTimeout(timer);
+  }, [acceptedOrder]);
+
   /*
    * ABRIR A SELEÇÃO DE SABORES
    */
@@ -777,6 +790,36 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
       return;
     }
 
+    // Registra o pedido e reserva o estoque antes de ir para o WhatsApp.
+    if (!orderIdRef.current) {
+      orderIdRef.current = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    }
+    const orderId = orderIdRef.current;
+    try {
+      const headers: any = { 'Content-Type': 'application/json' };
+      const vipToken = vip ? localStorage.getItem(`vip_token_${id}`) : '';
+      if (vipToken) headers['Authorization'] = `Bearer ${vipToken}`;
+      const orderResponse = await fetch(`${base}/api/public/catalogo/${encodeURIComponent(id)}/orders`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          orderId,
+          name: customerName,
+          phone: `55${ddd}${phoneNumber}`,
+          paymentMethod,
+          delivery: orderDelivery,
+          items: cart.map(item => ({ productId: String(item.product.id), flavor: item.flavor || '', qty: item.quantity })),
+        }),
+      });
+      const orderResult = await orderResponse.json().catch(() => ({}));
+      if (!orderResponse.ok) throw new Error(orderResult?.error || 'Não foi possível registrar o pedido. Tente novamente.');
+    } catch (orderError: any) {
+      alert(orderError?.message || 'Não foi possível registrar o pedido.');
+      setCheckoutSaving(false);
+      return;
+    }
+    const orderCode = orderId.slice(-6).toUpperCase();
+
     const activeProducts =
       Array.isArray(data?.products) && data.products.length > 0
         ? data.products
@@ -786,6 +829,7 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
       `*Pedido via Catálogo Online - ${
         data?.storeName || 'Loja'
       }*\n\n` +
+      `*Pedido:* #${orderCode}\n` +
       `*Cliente:* ${customerName}\n` +
       `*WhatsApp:* 55 ${ddd} ${formatCheckoutNumber(phoneNumber)}\n` +
       `*Forma de pagamento:* ${paymentMethod}\n` +
@@ -819,11 +863,11 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
       message += '\n*Valores:* sob consulta';
     }
 
-    window.open(
-      `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`,
-      '_blank',
-      'noopener,noreferrer'
-    );
+    setAcceptedOrder({
+      whatsappUrl: `https://wa.me/${cleanPhone}?text=${encodeURIComponent(message)}`,
+      code: orderCode,
+    });
+    setCart([]);
     setCheckoutSaving(false);
     setShowCheckout(false);
     setCheckoutStep(1);
@@ -1048,6 +1092,17 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
         position: 'relative'
       }}
     >
+      {acceptedOrder && (
+        <div role="alertdialog" aria-label="Pedido aceito" style={{ position: 'fixed', inset: 0, zIndex: 3000, background: '#000c', display: 'grid', placeItems: 'center', padding: 18 }}>
+          <div style={{ width: 'min(100%,360px)', background: '#18181b', color: '#F5F5F5', border: '1px solid #34363b', borderRadius: 18, padding: 24, textAlign: 'center' }}>
+            <div style={{ width: 58, height: 58, margin: '0 auto 14px', borderRadius: '50%', background: '#16a34a', display: 'grid', placeItems: 'center', fontSize: 30, color: '#fff' }}>✓</div>
+            <div style={{ fontSize: 20, fontWeight: 850 }}>Seu pedido foi aceito!</div>
+            <p style={{ color: '#A1A1AA', fontSize: 13, lineHeight: 1.5 }}>Pedido #{acceptedOrder.code}. Estamos te levando para o WhatsApp para enviar o pedido à loja.</p>
+            <a href={acceptedOrder.whatsappUrl} style={{ display: 'block', background: '#16a34a', color: '#fff', borderRadius: 11, padding: 13, fontWeight: 800, textDecoration: 'none' }}>Abrir WhatsApp agora</a>
+            <button onClick={() => setAcceptedOrder(null)} style={{ marginTop: 10, background: 'transparent', border: 0, color: '#A1A1AA', cursor: 'pointer', fontSize: 12 }}>Voltar ao catálogo</button>
+          </div>
+        </div>
+      )}
       {/* INTRODUÇÃO VIP COM VÍDEO */}
       {showIntro && (
         <div

@@ -3,6 +3,7 @@
 // O dono da loja (patrão) não sofre nenhuma restrição.
 const EMPLOYEE_ALLOWED = [
   ["GET", /^\/api\/me$/],
+  ["GET", /^\/api\/brand$/],
   ["PUT", /^\/api\/me\/password$/],
   ["GET", /^\/api\/(products|produtos)$/],
   ["GET", /^\/api\/locais$/],

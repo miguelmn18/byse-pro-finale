@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Users,
   BarChart3,
-  CalendarDays,
   UserRound,
   Wallet,
   TrendingUp,
@@ -142,7 +141,6 @@ function Fiados({
   const [dueDate, setDueDate] = useState("");
   const [saving, setSaving] = useState(false);
   const [showReport, setShowReport] = useState(false);
-  const [comparisonMode, setComparisonMode] = useState("week");
 
   const safeFiados = Array.isArray(fiados) ? fiados : [];
 
@@ -173,13 +171,6 @@ function Fiados({
       return `name:${name}`;
     };
 
-    const getCreatedDate = (fiado) => {
-      const raw = fiado?.date || fiado?.createdAt || fiado?.created_at;
-      if (!raw) return null;
-      const date = raw instanceof Date ? raw : new Date(raw);
-      return Number.isNaN(date.getTime()) ? null : date;
-    };
-
     const summarize = (items) => {
       const customers = new Set();
       let registeredValue = 0;
@@ -202,77 +193,8 @@ function Fiados({
       };
     };
 
-    const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    let currentStart;
-    let currentEnd;
-    let previousStart;
-    let previousEnd;
-    let currentLabel;
-    let previousLabel;
-
-    if (comparisonMode === "day") {
-      currentStart = todayStart;
-      currentEnd = new Date(todayStart);
-      currentEnd.setDate(currentEnd.getDate() + 1);
-      previousStart = new Date(todayStart);
-      previousStart.setDate(previousStart.getDate() - 1);
-      previousEnd = todayStart;
-      currentLabel = "Hoje";
-      previousLabel = "Ontem";
-    } else if (comparisonMode === "month") {
-      currentStart = new Date(now.getFullYear(), now.getMonth(), 1);
-      currentEnd = now;
-      previousStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-      const previousMonthLastDay = new Date(
-        now.getFullYear(),
-        now.getMonth(),
-        0
-      ).getDate();
-      previousEnd = new Date(
-        previousStart.getFullYear(),
-        previousStart.getMonth(),
-        Math.min(now.getDate(), previousMonthLastDay),
-        now.getHours(),
-        now.getMinutes(),
-        now.getSeconds(),
-        now.getMilliseconds()
-      );
-      currentLabel = "Mês atual";
-      previousLabel = "Mesmo período do mês passado";
-    } else {
-      currentStart = new Date(todayStart);
-      const weekday = (currentStart.getDay() + 6) % 7;
-      currentStart.setDate(currentStart.getDate() - weekday);
-      currentEnd = now;
-      previousStart = new Date(currentStart);
-      previousStart.setDate(previousStart.getDate() - 7);
-      const elapsed = now.getTime() - currentStart.getTime();
-      previousEnd = new Date(previousStart.getTime() + elapsed);
-      currentLabel = "Semana atual";
-      previousLabel = "Mesmo período da semana passada";
-    }
-
-    const inRange = (fiado, start, end) => {
-      const created = getCreatedDate(fiado);
-      return created && created >= start && created < end;
-    };
-
-    const currentItems = safeFiados.filter((f) =>
-      inRange(f, currentStart, currentEnd)
-    );
-    const previousItems = safeFiados.filter((f) =>
-      inRange(f, previousStart, previousEnd)
-    );
-
-    return {
-      overall: summarize(safeFiados),
-      current: summarize(currentItems),
-      previous: summarize(previousItems),
-      currentLabel,
-      previousLabel,
-    };
-  }, [safeFiados, comparisonMode]);
+    return { overall: summarize(safeFiados) };
+  }, [safeFiados]);
 
   const formatMoney = (amount) =>
     money(Number.isFinite(Number(amount)) ? Number(amount) : 0);
@@ -543,7 +465,7 @@ const deleteFiado = async (id) => {
                 Relatório de fiados
               </div>
               <div style={{ color: subtext, fontSize: 12, marginTop: 4 }}>
-                Resumo dos registros e comparação entre períodos
+                Resumo dos registros
               </div>
             </div>
             <button
@@ -574,62 +496,6 @@ const deleteFiado = async (id) => {
                 </div>
               );
             })}
-          </div>
-
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap", marginBottom: 12 }}>
-            <div style={{ fontWeight: 800, fontSize: 14 }}>Comparar períodos</div>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, color: subtext, fontSize: 12 }}>
-              <CalendarDays size={15} />
-              <select
-                value={comparisonMode}
-                onChange={(event) => setComparisonMode(event.target.value)}
-                style={{ background: card, color: text, border: "1px solid " + border, borderRadius: 8, padding: "8px 10px", fontWeight: 700 }}
-              >
-                <option value="day">Dias: hoje × ontem</option>
-                <option value="week">Semanas: esta × anterior</option>
-                <option value="month">Meses: atual × anterior</option>
-              </select>
-            </label>
-          </div>
-
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 10 }}>
-            {[
-              { label: "Quantidade de fiados", current: reportSummary.current.count, previous: reportSummary.previous.count, format: (v) => String(v) },
-              { label: "Pessoas", current: reportSummary.current.people, previous: reportSummary.previous.people, format: (v) => String(v) },
-              { label: "Valor registrado", current: reportSummary.current.registeredValue, previous: reportSummary.previous.registeredValue, format: formatMoney },
-            ].map((comparison) => {
-              const difference = comparison.current - comparison.previous;
-              const positive = difference > 0;
-              const percentage = comparison.previous > 0
-                ? (difference / comparison.previous) * 100
-                : comparison.current > 0 ? 100 : 0;
-              return (
-                <div key={comparison.label} style={{ border: "1px solid " + border, borderRadius: 10, padding: 12 }}>
-                  <div style={{ fontSize: 12, color: subtext, fontWeight: 700, marginBottom: 10 }}>{comparison.label}</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr auto 1fr", alignItems: "center", gap: 8 }}>
-                    <div>
-                      <div style={{ fontSize: 10, color: subtext, marginBottom: 3 }}>{reportSummary.currentLabel}</div>
-                      <div style={{ fontWeight: 800, fontSize: 17, overflowWrap: "anywhere" }}>{comparison.format(comparison.current)}</div>
-                    </div>
-                    <div style={{ color: subtext, fontSize: 12 }}>×</div>
-                    <div>
-                      <div style={{ fontSize: 10, color: subtext, marginBottom: 3 }}>{reportSummary.previousLabel}</div>
-                      <div style={{ fontWeight: 800, fontSize: 17, overflowWrap: "anywhere" }}>{comparison.format(comparison.previous)}</div>
-                    </div>
-                  </div>
-                  <div style={{ marginTop: 10, paddingTop: 8, borderTop: "1px solid " + border, display: "flex", alignItems: "center", gap: 5, fontSize: 11, fontWeight: 700, color: positive ? SUCCESS : difference < 0 ? DANGER : subtext }}>
-                    <TrendingUp size={13} style={{ transform: difference < 0 ? "rotate(180deg)" : "none" }} />
-                    {difference === 0
-                      ? "Sem alteração"
-                      : `${difference > 0 ? "+" : ""}${comparison.format(difference)} (${percentage > 0 ? "+" : ""}${percentage.toFixed(1).replace(".", ",")}%)`}
-                    <span style={{ color: subtext, fontWeight: 400 }}>em relação ao período anterior</span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          <div style={{ color: subtext, fontSize: 11, marginTop: 10 }}>
-            A comparação considera a data de criação do fiado. O valor registrado soma todas as parcelas; o valor em aberto considera somente parcelas ainda não pagas.
           </div>
         </section>
       )}

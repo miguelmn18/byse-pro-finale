@@ -170,6 +170,9 @@ import { PreTreino } from "../features/preTreino";
 
 import { PublicCatalog } from "../features/PublicCatalog";
 import { CancelarVendas } from "../features/CancelarVendas";
+import { api } from "../utils/api";
+import { Marca } from "../features/Marca";
+import { PedidosCatalogo } from "../features/PedidosCatalogo";
 import { CRM } from "../features/CRM";
 import "../features/SuzyIA/utils/pwaGuard";
 import SuzyFloatingButton from "../features/SuzyIA/components/SuzyFloatingButton";
@@ -265,6 +268,8 @@ const safeStorageSet = (key, value) => {
 function SupplementSystem() {
 
   const [user, setUser] = useState<any>(null);
+  const [brand, setBrand] = useState<any>({});
+  const contentRef = useRef<HTMLDivElement>(null);
 
   const [loading, setLoading] = useState(true);
 
@@ -624,6 +629,17 @@ function SupplementSystem() {
   };
 
 
+
+  useEffect(() => {
+    setBrand({});
+    if (!user) return;
+    let current = true;
+    api("/brand").then((data) => { if (current) setBrand(data || {}); }).catch(() => {});
+    return () => { current = false; };
+  }, [user?.id, user?.employeeId]);
+
+  // Ao trocar de tela no computador, o conteúdo volta ao topo (o menu não se mexe).
+  useEffect(() => { if (contentRef.current) contentRef.current.scrollTop = 0; }, [tab]);
 
   useEffect(() => {
 
@@ -1898,15 +1914,24 @@ function SupplementSystem() {
 
     if (screenTab === "cancelarVendas")
       return (
-        <CancelarVendas
-          readOnly={isEmployee}
-          sales={sales}
-          setSales={setSales}
-          apiUrl={API_URL}
-          getAuthHeaders={getAuthHeaders}
-          onCancelled={handleSalesAfterCancellation}
-          {...{ card, border, subtext, accent, text }}
-        />
+        <>
+          {!isEmployee && (
+            <PedidosCatalogo
+              active={tab === "cancelarVendas"}
+              onChanged={() => fetchUserData()}
+              {...{ card, border, subtext, accent, text }}
+            />
+          )}
+          <CancelarVendas
+            readOnly={isEmployee}
+            sales={sales}
+            setSales={setSales}
+            apiUrl={API_URL}
+            getAuthHeaders={getAuthHeaders}
+            onCancelled={handleSalesAfterCancellation}
+            {...{ card, border, subtext, accent, text }}
+          />
+        </>
       );
 
     if (screenTab === "crm")
@@ -2184,29 +2209,8 @@ function SupplementSystem() {
 
           >
 
-            <div style={{ display: "flex", alignItems: "center", gap: 9 }}>
-
-              <LogoMark accent={accent} size={25} />
-
-              <span
-
-                style={{
-
-                  fontFamily: FONT_DISPLAY,
-
-                  fontSize: 15,
-
-                  letterSpacing: 1.5,
-
-                }}
-
-              >
-
-                BYSE <span style={{ color: accent }}>PRO</span>
-
-              </span>
-
-            </div>
+            <Marca brand={brand} onSaved={setBrand} canEdit={!isEmployee} size={28} fontDisplay={FONT_DISPLAY}
+              {...{ accent, card, border, subtext, text }} />
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
 
@@ -2551,7 +2555,9 @@ function SupplementSystem() {
 
         "--accent": accent,
 
-        minHeight: "100vh",
+        height: "100dvh",
+
+        overflow: "hidden",
 
         background: bg,
 
@@ -2565,7 +2571,7 @@ function SupplementSystem() {
 
       <style>{GLOBAL_CSS}</style>
 
-      <div style={{ display: "flex" }}>
+      <div style={{ display: "flex", height: "100%" }}>
 
         <div
 
@@ -2573,7 +2579,11 @@ function SupplementSystem() {
 
             width: 224,
 
-            minHeight: "100vh",
+            height: "100%",
+
+            flexShrink: 0,
+
+            boxSizing: "border-box",
 
             background: card2,
 
@@ -2581,66 +2591,18 @@ function SupplementSystem() {
 
             padding: "20px 12px",
 
-            position: "sticky",
-
-            top: 0,
-
             overflowY: "auto",
+
+            overscrollBehavior: "contain",
 
           }}
 
         >
 
-          <div
-
-            style={{
-
-              display: "flex",
-
-              alignItems: "center",
-
-              gap: 10,
-
-              padding: "0 8px 20px",
-
-              borderBottom: `1px solid ${border}`,
-
-              marginBottom: 16,
-
-            }}
-
-          >
-
-            <LogoMark accent={accent} size={34} />
-
-            <div>
-
-              <div
-
-                style={{
-
-                  fontFamily: FONT_DISPLAY,
-
-                  fontSize: 16,
-
-                  letterSpacing: 1.5,
-
-                }}
-
-              >
-
-                BYSE <span style={{ color: accent }}>PRO</span>
-
-              </div>
-
-              <div style={{ fontSize: 10.5, color: subtext }}>
-
-                {user?.name || user?.email || "MVP · protótipo"}
-
-              </div>
-
-            </div>
-
+          <div style={{ display: "flex", padding: "0 4px 20px", borderBottom: `1px solid ${border}`, marginBottom: 16 }}>
+            <Marca brand={brand} onSaved={setBrand} canEdit={!isEmployee} fontDisplay={FONT_DISPLAY}
+              subtitle={user?.name || user?.email || ""}
+              {...{ accent, card, border, subtext, text }} />
           </div>
 
           {nav.map((n) => {
@@ -2907,7 +2869,8 @@ function SupplementSystem() {
 
         </div>
 
-        <div style={{ flex: 1, padding: "28px 32px", maxWidth: 1100, position: "relative" }}>
+        <div ref={contentRef} style={{ flex: 1, minWidth: 0, height: "100%", overflowY: "auto", overscrollBehavior: "contain" }}>
+        <div style={{ padding: "28px 32px", maxWidth: 1100, position: "relative" }}>
 
           {visitedTabs.map((screenTab) => (
 
@@ -2935,6 +2898,7 @@ function SupplementSystem() {
 
           ))}
 
+        </div>
         </div>
 
       </div>

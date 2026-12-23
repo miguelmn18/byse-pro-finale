@@ -168,6 +168,21 @@ export async function initDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_catalog_events_user ON catalog_events(user_id, type, created_at);
 
+      CREATE TABLE IF NOT EXISTS catalog_orders (
+        id VARCHAR(80) NOT NULL,
+        user_id VARCHAR(255) NOT NULL,
+        customer_name VARCHAR(255),
+        customer_phone VARCHAR(50),
+        payment_method VARCHAR(100),
+        delivery_type VARCHAR(100),
+        items JSONB NOT NULL DEFAULT '[]',
+        total NUMERIC NOT NULL DEFAULT 0,
+        status VARCHAR(12) NOT NULL DEFAULT 'pendente',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        PRIMARY KEY (id, user_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_catalog_orders_pending ON catalog_orders(user_id, status, created_at);
+
       CREATE TABLE IF NOT EXISTS fiados (
         id VARCHAR(255) NOT NULL,
         user_id VARCHAR(255) NOT NULL,
