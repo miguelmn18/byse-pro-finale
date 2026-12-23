@@ -213,6 +213,7 @@ export function Vendedores({
           }}
         >
           <div
+            className="byse-seller-form"
             style={{
               display: "grid",
               gridTemplateColumns: "1fr 180px auto",
@@ -313,11 +314,16 @@ export function Vendedores({
               s.commissionPct ?? s.commission_pct ?? 5,
             );
 
-            const commission = (total * commissionPct) / 100;
+            // Usa a porcentagem gravada na venda, quando houver.
+            const commission = sellerSales.reduce(
+              (a, v) => a + (Number(v.total || 0) * Number(v.commission_pct ?? commissionPct)) / 100,
+              0,
+            );
 
             return (
               <div
                 key={s.id}
+                className="byse-seller-row"
                 style={{
                   display: "grid",
                   gridTemplateColumns: "1fr 110px 130px 100px 90px",

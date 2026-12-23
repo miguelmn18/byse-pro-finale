@@ -4,7 +4,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import vipAnimation from '../Animation_for_VIP.mp4';
 
-import {
+import { Eye,
   Lock,
   ShoppingBag,
   MessageCircle,
@@ -237,6 +237,36 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
   };
 
   const formatCurrency = (value: any) => Number(value || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  /*
+   * VISITAS E CLIQUES (visitante anônimo identificado por um código no navegador)
+   */
+  const [stats, setStats] = useState<any>(null);
+
+  const trackEvent = async (type: 'visit' | 'click', productId?: string) => {
+    if (!id) return;
+    let visitorId = '';
+    try { visitorId = localStorage.getItem('byse_visitor') || ''; } catch {}
+    if (!visitorId) {
+      visitorId = `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+      try { localStorage.setItem('byse_visitor', visitorId); } catch {}
+    }
+    try {
+      const response = await fetch(`${base}/api/public/catalogo/${encodeURIComponent(id)}/events`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type, productId, visitorId }),
+      });
+      if (response.ok) setStats(await response.json());
+    } catch {
+      // A contagem nunca pode atrapalhar a loja.
+    }
+  };
+
+  useEffect(() => { trackEvent('visit'); }, [id]);
+
+  const viewsOf = (productId: any) => stats?.productViews?.[String(productId)] || 0;
+  const viewsLabel = (count: number) => `${count} ${count === 1 ? 'acesso' : 'acessos'}`;
 
   /*
    * CARREGAMENTO DO CATÁLOGO
@@ -487,6 +517,7 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
    * ABRIR A SELEÇÃO DE SABORES
    */
   const handleProductClick = (product: any) => {
+    trackEvent('click', String(product.id));
     setSelectedProduct(product);
     setDetailFlavor('');
     setDetailQuantity(1);
@@ -1319,7 +1350,7 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
         .catalog-promo-hero { margin:18px 0 16px !important; min-height:210px; }
         .catalog-store-banner-wrap { width:100%; margin:0 0 14px; overflow:hidden; border-radius:10px; background:var(--shop-surface); }
         .catalog-store-banner { display:block; width:100%; height:auto; aspect-ratio:4 / 1; max-height:none; min-height:0; object-fit:cover; object-position:center; }
-        .shop-category-nav { position:-webkit-sticky !important; position:sticky !important; top:0 !important; align-self:flex-start; z-index:9999; display:flex; align-items:center; gap:22px; width:100%; overflow-x:auto; overflow-y:hidden; white-space:nowrap; padding:13px 14px 14px; margin:0 0 22px; border:1px solid var(--shop-border); border-top:0; background:var(--shop-surface); box-shadow:0 7px 18px rgba(0,0,0,.10); scrollbar-width:thin; scrollbar-color:var(--shop-border) transparent; -webkit-overflow-scrolling:touch; }
+        .shop-category-nav { position:-webkit-sticky !important; position:sticky !important; top:0 !important; align-self:flex-start; z-index:100; display:flex; align-items:center; gap:22px; width:100%; overflow-x:auto; overflow-y:hidden; white-space:nowrap; padding:13px 14px 14px; margin:0 0 22px; border:1px solid var(--shop-border); border-top:0; background:var(--shop-surface); box-shadow:0 7px 18px rgba(0,0,0,.10); scrollbar-width:thin; scrollbar-color:var(--shop-border) transparent; -webkit-overflow-scrolling:touch; }
         .shop-category-nav button { flex:0 0 auto; min-height:40px; padding:7px 2px; font-size:12px; letter-spacing:.2px; }
         .shop-category-nav button:focus-visible,.catalog-category-card:focus-visible { outline:3px solid var(--shop-accent); outline-offset:4px; }
         .catalog-search-section { width:100%; max-width:620px; margin:0 auto 28px !important; }
@@ -1569,7 +1600,7 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
           position:-webkit-sticky !important;
           position:sticky !important;
           top:0 !important;
-          z-index:99999 !important;
+          z-index:100 !important;
           align-self:stretch;
           width:100%;
           max-width:100%;
@@ -2136,6 +2167,13 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
           </div>
         )}
 
+        {stats && (
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: 7, padding: '8px 12px', fontSize: 12.5, color: shopTheme.muted }}>
+            <Eye size={15} />
+            <span><strong style={{ color: shopTheme.text }}>{stats.visitors}</strong> {stats.visitors === 1 ? 'pessoa já visitou' : 'pessoas já visitaram'} · {stats.visits} {stats.visits === 1 ? 'visita' : 'visitas'}</span>
+          </div>
+        )}
+
         <nav className="shop-category-nav" aria-label="Categorias do catálogo">
           <button type="button" className={selectedCategory === 'Todos' ? 'active' : ''} onClick={() => { setSelectedCategory('Todos'); setQuery(''); setShowAllProducts(false); }}>Início</button>
           {categories.map((cat: string) => (
@@ -2392,6 +2430,9 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
                       >
                         {p.category || 'Geral'}
                       </span>
+                      <span className="catalog-product-views" style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#8A8A82', marginTop: 6 }}>
+                        <Eye size={12} /> {viewsLabel(viewsOf(p.id))}
+                      </span>
 
                       <h3
                         className="catalog-product-name"
@@ -2618,6 +2659,7 @@ export function PublicCatalog({ accent: accentProp, dark: darkProp }: any = {}) 
                 <div className="catalog-detail-copy">
                   <span className="catalog-detail-category">{selectedProduct.category || 'Geral'}</span>
                   <h2>{selectedProduct.name}</h2>
+                  <p style={{ display: 'flex', alignItems: 'center', gap: 5, fontSize: 12, opacity: 0.7, margin: '0 0 8px' }}><Eye size={13} /> {viewsLabel(viewsOf(selectedProduct.id))}</p>
                   {selectedProduct.description && <p className="catalog-detail-description">{selectedProduct.description}</p>}
                   {pricesVisible ? <div className="catalog-detail-price">{formatCurrency(getProductPrice(selectedProduct))}{vip && <small> PREÇO VIP</small>}</div> : <div className="catalog-detail-price">Valor sob consulta</div>}
                   {getProductFlavors(selectedProduct).length > 0 && <label className="catalog-detail-field">Escolha a variação / sabor<select value={detailFlavor} onChange={e => setDetailFlavor(e.target.value)}><option value="">Selecione uma opção</option>{getProductFlavors(selectedProduct).map((flavor: string) => <option key={flavor} value={flavor}>{flavor}</option>)}</select></label>}

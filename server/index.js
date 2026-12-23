@@ -16,6 +16,13 @@ import makeWASocket, {
   useMultiFileAuthState,
 } from "@whiskeysockets/baileys";
 import registerSuzyRoutes from "./routes/suzy.routes.js";
+import registerTeamRoutes, {
+  findEmployee,
+  findEmployeeByName,
+  toEmployee,
+} from "./routes/team.routes.js";
+import registerAnalyticsRoutes from "./routes/analytics.routes.js";
+import { employeeCanAccess } from "./auth/permissions.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -170,13 +177,17 @@ const normalizeProduct = (p) => {
   };
 };
 
+// "sub" é sempre o id da loja; "emp" identifica o funcionário dentro dela.
 const signToken = (user) =>
-  jwt.sign({ sub: user.id, email: user.email }, JWT_SECRET, {
+  jwt.sign(
+    { sub: user.id, email: user.email, ...(user.employeeId ? { emp: user.employeeId } : {}) },
+    JWT_SECRET,
+    {
     expiresIn: "7d",
     issuer: "byse-pro",
   });
 
-function authMiddleware(req, res, next) {
+async function authMiddleware(req, res, next) {
   const raw = req.headers.authorization || "";
   const token = raw.startsWith("Bearer ") ? raw.slice(7) : "";
 
@@ -188,12 +199,34 @@ function authMiddleware(req, res, next) {
     req.user = {
       id: String(payload.sub),
       email: payload.email,
+      role: payload.emp ? "employee" : "owner",
     };
-    return next();
+
+    if (payload.emp) req.user.employeeId = String(payload.emp);
   } catch {
     return res.status(401).json({
       error: "Sessão expirada ou token inválido.",
     });
+  }
+
+  if (req.user.role !== "employee") return next();
+
+  try {
+    // Consultado a cada requisição: desativar o funcionário corta o acesso na hora.
+    const employee = await findEmployee(pool, req.user.id, req.user.employeeId);
+
+    if (!employee?.active) {
+      return res.status(401).json({ error: "Acesso desativado. Fale com o responsável pela loja." });
+    }
+    if (!employeeCanAccess(req.method, req.path)) {
+      return res.status(403).json({ error: "Seu perfil não tem acesso a esta área." });
+    }
+
+    req.user.employee = employee;
+    return next();
+  } catch (error) {
+    console.error("[AUTH]", error);
+    return res.status(500).json({ error: "Erro ao validar o acesso." });
   }
 }
 
@@ -222,6 +255,18 @@ app.post("/api/register", async (req, res) => {
       .trim()
       .toLowerCase();
     const password = String(req.body.password || "");
+
+    const setupKey = String(process.env.ADMIN_SETUP_KEY || "");
+    const sentKey = String(req.body.setupKey || "");
+    const sha = (value) => crypto.createHash("sha256").update(value).digest();
+
+    if (!setupKey)
+      return res.status(503).json({
+        error: "Defina a variável ADMIN_SETUP_KEY no servidor para criar contas de administrador.",
+      });
+
+    if (!crypto.timingSafeEqual(sha(setupKey), sha(sentKey)))
+      return res.status(403).json({ error: "Chave de administrador incorreta." });
 
     if (!name || !email.includes("@") || password.length < 6)
       return res.status(400).json({
@@ -277,10 +322,31 @@ app.post("/api/login", async (req, res) => {
       [email],
     );
 
-    if (!r.rows.length)
-      return res.status(401).json({
-        error: "E-mail ou senha inválidos.",
-      });
+    if (!r.rows.length) {
+      const found = await pool.query(
+        `SELECT e.*, COALESCE(s.commission_pct,0) AS commission_pct
+         FROM employees e
+         LEFT JOIN sellers s ON s.id=e.seller_id AND s.user_id=e.owner_id
+         WHERE e.email=$1 AND e.active`,
+        [email],
+      );
+      const row = found.rows[0];
+
+      if (!row || !(await bcrypt.compare(password, row.password)))
+        return res.status(401).json({ error: "E-mail ou senha inválidos." });
+
+      const employee = toEmployee(row);
+      const sessionUser = {
+        id: row.owner_id,
+        employeeId: employee.id,
+        role: "employee",
+        name: employee.fullName,
+        email: employee.email,
+        mustChangePassword: employee.mustChangePassword,
+      };
+
+      return res.json({ token: signToken(sessionUser), user: sessionUser });
+    }
 
     const valid = await bcrypt.compare(password, r.rows[0].password);
 
@@ -308,6 +374,11 @@ app.post("/api/login", async (req, res) => {
 });
 
 app.get("/api/me", authMiddleware, async (req, res) => {
+  if (req.user.role === "employee") {
+    const e = req.user.employee;
+    return res.json({ id: req.user.id, employeeId: e.id, role: "employee", name: e.fullName, email: e.email });
+  }
+
   const r = await pool.query("SELECT id,name,email FROM users WHERE id = $1", [
     req.user.id,
   ]);
@@ -703,6 +774,12 @@ app.get("/api/public/catalogo/:userId", async (req, res) => {
       (product) => {
         const normalized = normalizeProduct(product);
         const result = { ...normalized };
+
+        // Dados internos da loja: nunca são enviados ao visitante.
+        delete result.cost;
+        delete result.imposto;
+        delete result.frete;
+        delete result.user_id;
 
         // Preços VIP somente para clientes autenticados.
         if (!isVip) {
@@ -1192,6 +1269,15 @@ async function saveCustomer(req, res) {
         error: "Nome e telefone são obrigatórios.",
       });
 
+    if (req.user.role === "employee") {
+      const existing = await pool.query("SELECT * FROM customers WHERE id=$1 AND user_id=$2", [id, req.user.id]);
+      if (existing.rows.length) return res.json(normalizeCustomer(existing.rows[0]));
+      for (const key of ["cashback", "cashbackLost", "cashback_lost", "cashbackExpirationDate",
+        "cashback_expiration_date", "cashback_expiry", "valorMensalidade", "valor_mensalidade"]) {
+        delete c[key];
+      }
+    }
+
     const cashbackExp =
       c.cashbackExpirationDate ||
       c.cashback_expiration_date ||
@@ -1435,7 +1521,17 @@ async function getProducts(req, res) {
       [req.user.id],
     );
 
-    res.json(r.rows.map(normalizeProduct));
+    const products = r.rows.map(normalizeProduct);
+
+    if (req.user.role === "employee") {
+      for (const product of products) {
+        delete product.cost;
+        delete product.imposto;
+        delete product.frete;
+      }
+    }
+
+    res.json(products);
   } catch (e) {
     console.error("[GET PRODUCTS]", e);
 
@@ -1854,13 +1950,18 @@ function resolveStockLocation(item, stocks, variationStocks = {}) {
 
 app.get("/api/sales", authMiddleware, async (req, res) => {
   try {
-    const r = await pool.query(
-      `SELECT *
-       FROM sales
-       WHERE user_id=$1
-       ORDER BY date DESC`,
-      [req.user.id]
-    );
+    const employee = req.user.employee;
+    const r = employee
+      ? await pool.query(
+          `SELECT * FROM sales
+           WHERE user_id=$1 AND (employee_id=$2 OR (employee_id IS NULL AND seller=$3))
+           ORDER BY date DESC`,
+          [req.user.id, employee.id, employee.fullName],
+        )
+      : await pool.query(
+          `SELECT * FROM sales WHERE user_id=$1 ORDER BY date DESC`,
+          [req.user.id],
+        );
 
     res.json(
       r.rows.map((s) => ({
@@ -1874,7 +1975,9 @@ app.get("/api/sales", authMiddleware, async (req, res) => {
         cashbackEarned: Number(
           s.cashback_earned || s.earned_cashback || 0
         ),
-        items: json(s.items, []),
+        items: employee
+          ? json(s.items, []).map(({ cost, ...item }) => item)
+          : json(s.items, []),
       }))
     );
 
@@ -1957,9 +2060,46 @@ app.post("/api/sales", authMiddleware, async (req, res) => {
     const items = Array.isArray(s.items) ? s.items : [];
     const subtotal = Number(s.subtotal ?? s.total ?? 0);
     const total = Number(s.total ?? 0);
-    const cashback = Number(
+    let cashback = Number(
       s.cashbackEarned ?? s.earned_cashback ?? 0
     );
+
+    let sellerName = s.seller || null;
+    let saleEmployee = req.user.employee || null;
+
+    if (saleEmployee) {
+      // Funcionário: vendedor, data e limite de valor são definidos pelo servidor,
+      // para que a comissão não possa ser inflada pelo navegador.
+      sellerName = saleEmployee.fullName;
+      s.date = new Date().toISOString();
+
+      const ids = items.map((item) => String(item.productId || item.product_id || item.id || ""));
+      const found = await client.query(
+        "SELECT id, price, vip_price, vip_price_3x FROM products WHERE user_id=$1 AND id = ANY($2)",
+        [req.user.id, ids],
+      );
+      const byId = new Map(found.rows.map((p) => [String(p.id), p]));
+      let maximum = 0;
+      let valid = items.length > 0;
+
+      items.forEach((item, index) => {
+        const product = byId.get(ids[index]);
+        const qty = Number(item.quantity ?? item.qty ?? 1);
+        if (!product || !(qty > 0)) valid = false;
+        else maximum += qty * Math.max(Number(product.price || 0), Number(product.vip_price || 0), Number(product.vip_price_3x || 0));
+      });
+
+      if (!valid || !Number.isFinite(total) || total < 0 || total > maximum + 0.01) {
+        await client.query("ROLLBACK");
+        return res.status(400).json({ error: "O valor da venda não confere com os preços cadastrados." });
+      }
+
+      const percent = Number(pdvConfig.cashbackPercentage ?? 3);
+      cashback = Math.max(0, Math.min(cashback || 0, Math.round(total * percent) / 100 + 0.01));
+    } else if (sellerName) {
+      // Patrão registrando a venda em nome de um funcionário: também conta comissão.
+      saleEmployee = await findEmployeeByName(client, req.user.id, sellerName);
+    }
 
     // Consolida itens repetidos do mesmo produto e variação,
     // mas não mistura vendas feitas em locais diferentes.
@@ -2157,11 +2297,11 @@ app.post("/api/sales", authMiddleware, async (req, res) => {
         customer_phone, seller, payment_method,
         discount, subtotal, total, cashback_earned,
         earned_cashback, gender, sales_channel,
-        delivery_type, items, date
+        delivery_type, items, date, employee_id, commission_pct
       )
       VALUES(
         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
-        $11,$12,$13,$14,$15,$16
+        $11,$12,$13,$14,$15,$16,$17,$18
       )`,
       [
         id,
@@ -2169,7 +2309,7 @@ app.post("/api/sales", authMiddleware, async (req, res) => {
         customerId,
         customerName,
         customerPhone,
-        s.seller || null,
+        sellerName,
         s.paymentMethod || s.payment_method || "Pix",
         Number(s.discount || 0),
         subtotal,
@@ -2180,6 +2320,8 @@ app.post("/api/sales", authMiddleware, async (req, res) => {
         s.deliveryType || s.delivery_type || "Retirada",
         JSON.stringify(items),
         s.date || new Date().toISOString(),
+        saleEmployee?.id || null,
+        saleEmployee ? saleEmployee.commissionPct : null,
       ],
     );
 
@@ -2466,8 +2608,12 @@ async function getSellers(req, res) {
       [req.user.id],
     );
 
+    const rows = req.user.employee
+      ? r.rows.filter((s) => s.id === req.user.employee.sellerId)
+      : r.rows;
+
     res.json(
-      r.rows.map((s) => ({
+      rows.map((s) => ({
         id: s.id,
         name: s.name,
         commissionPct: Number(s.commission_pct ?? 5),
@@ -2551,6 +2697,13 @@ async function saveOrUpdateSeller(req, res) {
 async function deleteSeller(req, res) {
   try {
     const id = String(req.params.id);
+
+    const linked = await pool.query("SELECT 1 FROM employees WHERE owner_id=$1 AND seller_id=$2", [req.user.id, id]);
+    if (linked.rows.length) {
+      return res.status(409).json({
+        error: "Este vendedor é um funcionário. Para bloquear o acesso, desative-o na aba Funcionários.",
+      });
+    }
 
     const r = await pool.query(
       `
@@ -2656,6 +2809,11 @@ app.post("/api/fiados", authMiddleware, async (req, res) => {
     const id = String(
       fiado.id || `fiado_${crypto.randomUUID()}`
     );
+
+    if (req.user.role === "employee") {
+      const existing = await pool.query("SELECT 1 FROM fiados WHERE id=$1 AND user_id=$2", [id, req.user.id]);
+      if (existing.rows.length) return res.status(200).json({ success: true, id });
+    }
 
     const requestedCustomerId = String(
       fiado.customerId || fiado.customer_id || ""
@@ -4027,6 +4185,16 @@ app.post("/api/whatsapp/send-single", authMiddleware, async (req, res) => {
       });
     }
 
+    if (req.user.role === "employee") {
+      const known = await pool.query(
+        "SELECT 1 FROM customers WHERE user_id=$1 AND right(regexp_replace(phone,'\\D','','g'),8)=$2 LIMIT 1",
+        [req.user.id, digits.slice(-8)],
+      );
+      if (!known.rows.length) {
+        return res.status(403).json({ success: false, error: "Envio permitido apenas para clientes cadastrados." });
+      }
+    }
+
     let phone = digits;
 
     if (phone.startsWith("00")) phone = phone.slice(2);
@@ -4226,6 +4394,8 @@ cron.schedule(
 // ==========================================
 
 registerSuzyRoutes(app, { pool, authMiddleware });
+registerTeamRoutes(app, { pool, authMiddleware });
+registerAnalyticsRoutes(app, { pool, authMiddleware });
 
 async function applySuzyMigration() {
   const file = path.resolve(__dirname, "migrations/suzy.sql");

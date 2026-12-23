@@ -125,6 +125,7 @@ import type {
 
 
 export function Dashboard({
+  hideCosts = false,
   sales = [],
   products,
   customers,
@@ -238,8 +239,11 @@ export function Dashboard({
 
   const commBySeller = sellers.map((s) => {
     const ss = periodSales.filter((v) => v.seller === s.id || v.seller === s.name);
-    const tot = ss.reduce((a, v) => a + Number(v.total || 0), 0);
-    return { name: s.name, commission: (tot * Number(s.commissionPct || 0)) / 100 };
+    const commission = ss.reduce(
+      (a, v) => a + (Number(v.total || 0) * Number(v.commission_pct ?? s.commissionPct ?? 0)) / 100,
+      0,
+    );
+    return { name: s.name, commission };
   });
   const commTotal = commBySeller.reduce((a, c) => a + c.commission, 0);
 
@@ -489,16 +493,20 @@ export function Dashboard({
           sub="Valor em dinheiro das vendas do período"
           value={money(totalVendido)}
         />
-        <FinanceRow
-          color={accent}
-          label="Custo total"
-          value={money(custoTotal)}
-        />
-        <FinanceRow
-          color={lucroBruto >= 0 ? SUCCESS : DANGER}
-          label="Lucro Bruto"
-          value={money(lucroBruto)}
-        />
+        {!hideCosts && (
+          <>
+            <FinanceRow
+              color={accent}
+              label="Custo total"
+              value={money(custoTotal)}
+            />
+            <FinanceRow
+              color={lucroBruto >= 0 ? SUCCESS : DANGER}
+              label="Lucro Bruto"
+              value={money(lucroBruto)}
+            />
+          </>
+        )}
         <FinanceRow
           color={accent}
           label="Número de vendas"
@@ -506,6 +514,7 @@ export function Dashboard({
         />
       </div>
 
+      {!hideCosts && (
       <div
         onClick={() => setShowComm(!showComm)}
         style={{
@@ -546,6 +555,7 @@ export function Dashboard({
             </div>
           ))}
       </div>
+      )}
 
       <div
         style={{
@@ -563,12 +573,14 @@ export function Dashboard({
           sub="Total de itens"
           value={String(stockQty)}
         />
-        <FinanceRow
+        {!hideCosts && (
+          <FinanceRow
           color={DANGER}
           label="Custo total"
           sub="Custo de produtos em estoque"
           value={money(stockCost)}
         />
+        )}
         <FinanceRow
           color={SUCCESS}
           label="Venda total"

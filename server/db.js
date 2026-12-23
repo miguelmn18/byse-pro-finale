@@ -138,6 +138,36 @@ export async function initDb() {
         PRIMARY KEY (id, user_id)
       );
 
+      CREATE TABLE IF NOT EXISTS employees (
+        id VARCHAR(255) PRIMARY KEY,
+        owner_id VARCHAR(255) NOT NULL,
+        first_name VARCHAR(120) NOT NULL,
+        last_name VARCHAR(160) NOT NULL,
+        phone VARCHAR(20) NOT NULL,
+        cpf VARCHAR(14) NOT NULL,
+        address TEXT NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        seller_id VARCHAR(255) NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        must_change_password BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE (owner_id, cpf)
+      );
+
+      ALTER TABLE sales ADD COLUMN IF NOT EXISTS employee_id VARCHAR(255);
+      ALTER TABLE sales ADD COLUMN IF NOT EXISTS commission_pct NUMERIC;
+
+      CREATE TABLE IF NOT EXISTS catalog_events (
+        id BIGSERIAL PRIMARY KEY,
+        user_id VARCHAR(255) NOT NULL,
+        type VARCHAR(10) NOT NULL,
+        product_id VARCHAR(255),
+        visitor_id VARCHAR(80) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_catalog_events_user ON catalog_events(user_id, type, created_at);
+
       CREATE TABLE IF NOT EXISTS fiados (
         id VARCHAR(255) NOT NULL,
         user_id VARCHAR(255) NOT NULL,

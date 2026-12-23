@@ -1,3 +1,4 @@
+import { API_BASE } from "../utils/api";
 // @ts-nocheck
 
 import React, {
@@ -297,10 +298,9 @@ export function LoginScreen({
   onLogin,
 }: {
   accent?: string;
-  onLogin: (user?: any) => void;
+  onLogin: (user?: any, token?: string) => void;
 }) {
-  const [mode, setMode] = useState<'login' | 'register'>('login');
-  const [name, setName] = useState('');
+  
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -309,22 +309,22 @@ export function LoginScreen({
   const submit = async () => {
     setError('');
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail.includes('@') || password.length < 6 || (mode === 'register' && !name.trim())) {
-      setError(mode === 'register' ? 'Informe nome, e-mail válido e senha com pelo menos 6 caracteres.' : 'Preencha um e-mail válido e uma senha com pelo menos 6 caracteres.');
+    if (!cleanEmail.includes('@') || password.length < 6) {
+      setError('Preencha um e-mail válido e uma senha com pelo menos 6 caracteres.');
       return;
     }
     try {
       setLoading(true);
-      const base = (import.meta.env.VITE_API_URL || 'http://localhost:3333').replace(/\/$/, '');
-      const response = await fetch(`${base}/api/${mode === 'register' ? 'register' : 'login'}`, {
+      const base = API_BASE;
+      const response = await fetch(`${base}/api/login`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(mode === 'register' ? { name: name.trim(), email: cleanEmail, password } : { email: cleanEmail, password }),
+        body: JSON.stringify({ email: cleanEmail, password }),
       });
       const data = await response.json().catch(() => ({}));
       if (!response.ok) { setError(data.error || 'Não foi possível autenticar.'); return; }
       localStorage.setItem('byse_token', data.token);
       localStorage.setItem('byse_user', JSON.stringify(data.user));
-      onLogin(data.user);
+      onLogin(data.user, data.token);
     } catch { setError('Erro ao conectar com o servidor. Verifique se o backend está rodando.'); }
     finally { setLoading(false); }
   };
@@ -333,16 +333,14 @@ export function LoginScreen({
     <div style={{ minHeight:'100vh', background:'#0C0C0C', display:'flex', alignItems:'center', justifyContent:'center', padding:20 }}>
       <div style={{ width:'100%', maxWidth:380, textAlign:'center' }}>
         <div style={{ fontSize:30, letterSpacing:2, color:'#F0EFE9', marginBottom:4, fontWeight:'bold' }}>BYSE <span style={{color:accent}}>PRO</span></div>
-        <div style={{fontSize:12.5,color:'#8A8A82',marginBottom:28}}>{mode === 'login' ? 'Entre para acessar o painel da sua loja' : 'Crie a conta da sua loja'}</div>
+        <div style={{fontSize:12.5,color:'#8A8A82',marginBottom:28}}>Entre para acessar o painel da sua loja</div>
         <div style={{background:'#1C1C1C',border:'1px solid #2E2E2E',borderRadius:14,padding:24,textAlign:'left'}}>
-          {mode === 'register' && <><label style={{fontSize:10.5,color:'#8A8A82',fontWeight:700}}>NOME DA LOJA</label><input value={name} onChange={e=>setName(e.target.value)} placeholder="Minha Loja" style={{width:'100%',boxSizing:'border-box',margin:'5px 0 14px',padding:'11px 12px',border:'1px solid #2E2E2E',borderRadius:10,background:'transparent',color:'#F0EFE9'}}/></>}
           <label style={{fontSize:10.5,color:'#8A8A82',fontWeight:700}}>E-MAIL</label>
           <input type="email" value={email} onChange={e=>{setEmail(e.target.value);setError('')}} placeholder="voce@email.com" style={{width:'100%',boxSizing:'border-box',margin:'5px 0 14px',padding:'11px 12px',border:'1px solid #2E2E2E',borderRadius:10,background:'transparent',color:'#F0EFE9'}}/>
           <label style={{fontSize:10.5,color:'#8A8A82',fontWeight:700}}>SENHA</label>
           <input type="password" value={password} onChange={e=>{setPassword(e.target.value);setError('')}} onKeyDown={e=>e.key==='Enter'&&submit()} placeholder="Mínimo 6 caracteres" style={{width:'100%',boxSizing:'border-box',margin:'5px 0 8px',padding:'11px 12px',border:'1px solid #2E2E2E',borderRadius:10,background:'transparent',color:'#F0EFE9'}}/>
           {error && <div style={{fontSize:11.5,color:'#FF5555',margin:'7px 0'}}>{error}</div>}
-          <button onClick={submit} disabled={loading} style={{width:'100%',background:accent||'#3B82F6',color:'#fff',border:0,borderRadius:10,padding:12,fontWeight:700,fontSize:14,cursor:'pointer',marginTop:10,opacity:loading?.7:1}}>{loading ? 'Aguarde...' : mode==='login' ? 'Entrar' : 'Criar conta'}</button>
-          <button onClick={()=>{setMode(mode==='login'?'register':'login');setError('')}} style={{width:'100%',background:'transparent',color:'#A5A5A0',border:0,padding:12,fontSize:12,cursor:'pointer'}}>{mode==='login' ? 'Ainda não tenho conta' : 'Já tenho uma conta'}</button>
+          <button onClick={submit} disabled={loading} style={{width:'100%',background:accent||'#3B82F6',color:'#fff',border:0,borderRadius:10,padding:12,fontWeight:700,fontSize:14,cursor:'pointer',marginTop:10,opacity:loading?.7:1}}>{loading ? 'Aguarde...' : 'Entrar'}</button>
         </div>
       </div>
     </div>
@@ -601,6 +599,7 @@ function SectionTitle({
 }) {
   return (
     <div
+      className="byse-title"
       style={{
         marginBottom: 20,
         animation:
@@ -1456,57 +1455,18 @@ function MenuGridScreen({
         subtext={subtext}
       />
 
-      <div
-        style={{
-          display: "grid",
-          gridTemplateColumns:
-            "1fr 1fr",
-          gap: 10,
-        }}
-      >
+      <div className="byse-menu-grid">
         {items.map((item) => {
           const Icon = item.icon;
 
           return (
             <button
               key={item.id}
-              onClick={() =>
-                onNavigate(
-                  item.id
-                )
-              }
-              style={{
-                background: card,
-                border:
-                  `1px solid ${border}`,
-                borderRadius: 13,
-                padding:
-                  "18px 12px",
-                display: "flex",
-                flexDirection:
-                  "column",
-                alignItems:
-                  "center",
-                gap: 8,
-                cursor: "pointer",
-                color: text,
-              }}
+              onClick={() => onNavigate(item.id)}
+              style={{ background: card, border: `1px solid ${border}`, color: text }}
             >
-              <Icon
-                size={22}
-                color={accent}
-              />
-
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 600,
-                  textAlign:
-                    "center",
-                }}
-              >
-                {item.label}
-              </span>
+              <Icon size={20} color={accent} />
+              <span>{item.label}</span>
             </button>
           );
         })}

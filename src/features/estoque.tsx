@@ -2203,6 +2203,7 @@ export function Estoque({
         {/* CABEÇALHO */}
 
         <div
+          className="byse-est-head"
           style={{
             display: "grid",
             gridTemplateColumns: gridCols,
@@ -2288,6 +2289,7 @@ export function Estoque({
 
             return (
               <div
+                className="byse-est-row"
                 key={
                   product.id ||
                   `product-${index}`
@@ -2332,7 +2334,7 @@ export function Estoque({
               >
                 {/* PRODUTO */}
 
-                <div
+                <div className="byse-est-name"
                   style={{
                     fontWeight: 600,
                     display:
@@ -2446,20 +2448,20 @@ export function Estoque({
 
                 {/* CATEGORIA */}
 
-                <div>
+                <div className="byse-est-category">
                   {product.category ||
                     "Sem categoria"}
                 </div>
 
                 {/* CUSTO */}
 
-                <div>
+                <div data-label="Custo">
                   {money(product.cost)}
                 </div>
 
                 {/* VENDA */}
 
-                <div
+                <div data-label="Venda"
                   style={{
                     fontWeight: 700,
                   }}
@@ -2471,7 +2473,7 @@ export function Estoque({
 
                 {/* VIP */}
 
-                <div
+                <div data-label="VIP à vista"
                   style={{
                     fontWeight: 700,
                     color: accent,
@@ -2484,7 +2486,7 @@ export function Estoque({
                     : "—"}
                 </div>
 
-                <div
+                <div data-label="VIP 3x"
                   style={{
                     fontWeight: 700,
                     color: accent,
@@ -2532,7 +2534,7 @@ export function Estoque({
                           );
 
                     return (
-                      <div
+                      <div data-label={location.name}
                         key={
                           location.id
                         }
@@ -2585,7 +2587,7 @@ export function Estoque({
 
                 {/* AÇÕES */}
 
-                <div
+                <div className="byse-est-actions"
                   style={{
                     display:
                       "flex",

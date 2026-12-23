@@ -154,7 +154,13 @@ import { Cashback } from "../features/cashback";
 
 import { WhatsApp } from "../features/whatsapp";
 
-import { TrafegoPago, CanaisDeVenda } from "../features/marketing";
+import { CanaisDeVenda } from "../features/marketing";
+import { TrafegoCatalogo } from "../features/TrafegoCatalogo";
+import { Funcionarios } from "../features/Funcionarios";
+import { Comissoes } from "../features/Comissoes";
+import { EstoqueConsulta } from "../features/EstoqueConsulta";
+import { CreateAdmin, ChangePassword } from "../features/AccessScreens";
+import "../styles/mobile.css";
 
 import { DRE, Planos } from "../features/finance";
 
@@ -272,7 +278,20 @@ function SupplementSystem() {
 
   const [accent, setAccent] = useState(() => localStorage.getItem("byse_accent") || "#DC2626");
 
-  const [device, setDevice] = useState("mobile");
+  // O layout segue o tamanho da tela; o botão ainda permite alternar no computador.
+  const [isSmallScreen, setIsSmallScreen] = useState(() => window.matchMedia("(max-width: 900px)").matches);
+
+  const [device, setDevice] = useState(isSmallScreen ? "mobile" : "desktop");
+
+  useEffect(() => {
+    const query = window.matchMedia("(max-width: 900px)");
+    const onChange = () => {
+      setIsSmallScreen(query.matches);
+      setDevice(query.matches ? "mobile" : "desktop");
+    };
+    query.addEventListener("change", onChange);
+    return () => query.removeEventListener("change", onChange);
+  }, []);
 
   const [tab, setTab] = useState("pdv");
 
@@ -326,7 +345,6 @@ function SupplementSystem() {
 
   const syncVersionRef = useRef(0);
 
-  const [adEntries, setAdEntries] = useState([]);
 
   const [stockLocations, setStockLocations] = useState([]);
 
@@ -461,6 +479,11 @@ function SupplementSystem() {
 
 
     const fiadosRevisionAtRequest = fiadosRevision.current;
+    const isEmployeeUser = targetUser?.role === "employee";
+    const employeeKeys = ["customers", "sales", "products", "stockLocations", "sellers"];
+    const allowedRequests = isEmployeeUser
+      ? requests.filter((request) => employeeKeys.includes(request.key))
+      : requests;
 
 
 
@@ -468,9 +491,14 @@ function SupplementSystem() {
 
       const results = await Promise.allSettled(
 
-        requests.map(async (request) => {
+        allowedRequests.map(async (request) => {
 
           const response = await fetch(request.url, { headers });
+
+          // Funcionário desativado ou sessão vencida: volta para o login.
+          if (response.status === 401 && isEmployeeUser && requestVersion === syncVersionRef.current) {
+            handleLogout();
+          }
 
           if (!response.ok) {
 
@@ -825,6 +853,12 @@ function SupplementSystem() {
 
 
     const uKey = userData?.id || userData?.email || "guest";
+
+    if (userData?.role === "employee") {
+      ["customers", "sales", "sellers", "fiados", "pre_treino_records", "pre_treino_customers"].forEach(
+        (key) => localStorage.removeItem(`byse_${key}_${uKey}`),
+      );
+    }
 
     const localCust = localStorage.getItem(`byse_customers_${uKey}`);
 
@@ -1257,52 +1291,15 @@ function SupplementSystem() {
   };
 
 
-  const handleUpdateSellers = async (newSellers) => {
-
-    const latestSeller =
-
-      Array.isArray(newSellers) && newSellers.length > 0
-
-        ? newSellers[newSellers.length - 1]
-
-        : null;
-
-
-
-    setSellers([...newSellers]);
-
-    safeStorageSet(getStorageKey("sellers"), JSON.stringify(newSellers));
-
-
-
-    if (latestSeller) {
-
-      try {
-
-        await fetch(`${API_URL}/sellers`, {
-
-          method: "POST",
-
-          headers: getAuthHeaders(),
-
-          body: JSON.stringify({
-
-            id: latestSeller.id || `sel_${Date.now()}`,
-
-            name: latestSeller.name,
-
-          }),
-
-        });
-
-      } catch (err) {
-
-        console.error("Erro ao salvar vendedor no banco:", err);
-
-      }
-
-    }
-
+  // A aba Vendedores já grava no servidor; aqui só atualizamos a tela.
+  // (Regravar o último vendedor sem a porcentagem fazia a comissão voltar para 5%.)
+  const handleUpdateSellers = (valueOrUpdater) => {
+    setSellers((current) => {
+      const updated = typeof valueOrUpdater === "function" ? valueOrUpdater(current) : valueOrUpdater;
+      const safe = Array.isArray(updated) ? updated : current;
+      safeStorageSet(getStorageKey("sellers"), JSON.stringify(safe));
+      return safe;
+    });
   };
 
 
@@ -1637,6 +1634,18 @@ function SupplementSystem() {
 
   }
 
+  if (window.location.pathname.replace(/\/+$/, "") === "/create-admin") {
+    return (
+      <CreateAdmin
+        accent={accent}
+        onCreated={(userData, token) => {
+          window.history.replaceState(null, "", "/");
+          handleLogin(userData, token);
+        }}
+      />
+    );
+  }
+
 
 
   if (!user) {
@@ -1657,11 +1666,27 @@ function SupplementSystem() {
 
 
 
-  const nav = [
+  const isEmployee = user.role === "employee";
+
+  if (isEmployee && user.mustChangePassword) {
+    return (
+      <ChangePassword
+        accent={accent}
+        onLogout={handleLogout}
+        onDone={() => {
+          const updated = { ...user, mustChangePassword: false };
+          safeStorageSet("byse_user", JSON.stringify(updated));
+          setUser(updated);
+        }}
+      />
+    );
+  }
+
+  const ownerNav = [
 
     { id: "pdv", label: "PDV", icon: ShoppingCart },
 
-    { id: "cancelarVendas", label: "Cancelar vendas", icon: ClipboardList },
+    { id: "cancelarVendas", label: "Vendas", icon: ClipboardList },
 
     { id: "crm", label: "CRM Instagram", icon: Instagram },
 
@@ -1683,7 +1708,9 @@ function SupplementSystem() {
 
     { id: "whatsapp", label: "WhatsApp", icon: MessageCircle },
 
-    { id: "trafego", label: "Tráfego Pago", icon: TrendingUp },
+    { id: "trafegoCatalogo", label: "Tráfego do Catálogo", icon: TrendingUp },
+
+    { id: "funcionarios", label: "Funcionários", icon: User },
 
     { id: "canais", label: "Canais de Venda", icon: Share2 },
 
@@ -1693,7 +1720,19 @@ function SupplementSystem() {
 
   ];
 
-  const MOBILE_PRIMARY = ["pdv", "dashboard", "clientes", "estoque"];
+  const employeeNav = [
+    { id: "pdv", label: "PDV", icon: ShoppingCart },
+    { id: "cancelarVendas", label: "Vendas", icon: ClipboardList },
+    { id: "dashboard", label: "Painel", icon: BarChart3 },
+    { id: "estoque", label: "Estoque", icon: Package },
+    { id: "comissoes", label: "Comissões", icon: Percent },
+  ];
+
+  const nav = isEmployee ? employeeNav : ownerNav;
+
+  const MOBILE_PRIMARY = isEmployee
+    ? employeeNav.map((n) => n.id)
+    : ["pdv", "dashboard", "clientes", "estoque"];
 
   const mobileBottomItems = nav.filter((n) => MOBILE_PRIMARY.includes(n.id));
 
@@ -1703,11 +1742,39 @@ function SupplementSystem() {
 
   const renderScreen = (screenTab = tab) => {
 
+    if (!["menu", ...nav.map((n) => n.id)].includes(screenTab)) return null;
+
+    if (screenTab === "comissoes")
+      return <Comissoes active={tab === "comissoes"} {...{ card, border, subtext, accent, text }} />;
+
+    if (screenTab === "funcionarios")
+      return (
+        <Funcionarios
+          active={tab === "funcionarios"}
+          onChanged={fetchUserData}
+          {...{ card, border, subtext, accent, text }}
+        />
+      );
+
+    if (screenTab === "trafegoCatalogo")
+      return (
+        <TrafegoCatalogo
+          userId={user?.id}
+          active={tab === "trafegoCatalogo"}
+          {...{ card, border, subtext, accent, text }}
+        />
+      );
+
+    if (screenTab === "estoque" && isEmployee)
+      return <EstoqueConsulta {...{ products, stockLocations, card, border, subtext, accent, text }} />;
+
     if (screenTab === "dashboard")
 
       return (
 
         <Dashboard
+
+          hideCosts={isEmployee}
 
           {...{
 
@@ -1799,13 +1866,15 @@ function SupplementSystem() {
 
         <PDV
 
+          isEmployee={isEmployee}
+
           products={products}
 
           customers={customers}
 
           setCustomers={handleUpdateCustomers}
 
-          sellers={sellers}
+          sellers={isEmployee ? [{ id: "me", name: user.name }] : sellers}
 
           sales={sales}
 
@@ -1830,6 +1899,7 @@ function SupplementSystem() {
     if (screenTab === "cancelarVendas")
       return (
         <CancelarVendas
+          readOnly={isEmployee}
           sales={sales}
           setSales={setSales}
           apiUrl={API_URL}
@@ -2012,36 +2082,6 @@ function SupplementSystem() {
 
       );
 
-    if (screenTab === "trafego")
-
-      return (
-
-        <TrafegoPago
-
-          {...{
-
-            adEntries,
-
-            setAdEntries,
-
-            sales,
-
-            card,
-
-            border,
-
-            subtext,
-
-            accent,
-
-            text,
-
-          }}
-
-        />
-
-      );
-
     if (screenTab === "canais")
 
       return (
@@ -2100,41 +2140,7 @@ function SupplementSystem() {
 
         <style>{GLOBAL_CSS}</style>
 
-        <style>{`
-
-          .byse-mobile-root { width:100%; min-height:100vh; min-height:100dvh; overflow:hidden; }
-
-          .byse-mobile-shell { width:100%; max-width:560px; height:100vh; height:100dvh; min-height:0; margin:0 auto; display:flex; flex-direction:column; overflow:hidden; }
-
-          .byse-mobile-header { min-height:48px; padding:7px 10px !important; gap:8px; }
-
-          .byse-mobile-header button { white-space:nowrap; }
-
-          .byse-mobile-content { flex:1 1 auto; min-height:0; overflow-y:auto; overflow-x:hidden; -webkit-overflow-scrolling:touch; overscroll-behavior:contain; padding:10px 10px 14px !important; }
-
-          .byse-mobile-content > div { min-width:0; max-width:100%; }
-
-          .byse-mobile-content img, .byse-mobile-content video, .byse-mobile-content canvas { max-width:100%; }
-
-          .byse-mobile-nav { flex:0 0 auto; min-height:58px; padding-bottom:env(safe-area-inset-bottom); }
-
-          .byse-mobile-nav button { min-width:0; min-height:54px; padding:7px 2px 6px !important; gap:2px !important; }
-
-          .byse-mobile-nav button span { max-width:100%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:9px !important; }
-
-          @media (max-width:360px) {
-
-            .byse-mobile-header { padding-left:8px !important; padding-right:8px !important; }
-
-            .byse-mobile-header .byse-device-label { display:none; }
-
-            .byse-mobile-content { padding:8px 8px 12px !important; }
-
-            .byse-mobile-nav button span { font-size:8px !important; }
-
-          }
-
-        `}</style>
+        
 
         <div
 
@@ -2204,6 +2210,7 @@ function SupplementSystem() {
 
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
 
+              {!isSmallScreen && (
               <button
 
                 onClick={() => setDevice("desktop")}
@@ -2235,6 +2242,7 @@ function SupplementSystem() {
                 <span className="byse-device-label">💻 Notebook</span>
 
               </button>
+              )}
 
               <button
 
@@ -2460,6 +2468,7 @@ function SupplementSystem() {
 
             })}
 
+            {!isEmployee && (
             <button
 
               onClick={() => navigateToTab("menu")}
@@ -2517,6 +2526,7 @@ function SupplementSystem() {
               </span>
 
             </button>
+            )}
 
           </div>
 
@@ -2524,7 +2534,7 @@ function SupplementSystem() {
 
 
         {/* Suzy IA: botão flutuante (só aparece com login) */}
-        <SuzyFloatingButton />
+        {!isEmployee && <SuzyFloatingButton />}
       </div>
 
     );
@@ -2931,7 +2941,7 @@ function SupplementSystem() {
 
 
       {/* Suzy IA: botão flutuante (só aparece com login) */}
-      <SuzyFloatingButton />
+      {!isEmployee && <SuzyFloatingButton />}
     </div>
 
   );

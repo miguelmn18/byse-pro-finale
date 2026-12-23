@@ -13,6 +13,7 @@ import { SectionTitle } from "../components/common";
 import { CustomerRegistration } from "./CustomerRegistration";
 
 export function PDV({
+  isEmployee = false,
   device,
   customers = [],
   setCustomers,
@@ -116,7 +117,8 @@ export function PDV({
 
   const [productQuery, setProductQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todos produtos");
-  const [seller, setSeller] = useState(sellers[0]?.name || "Juliana Costa");
+  // Patrão começa "sem vendedor" para não creditar comissão a alguém por engano.
+  const [seller, setSeller] = useState(isEmployee ? sellers[0]?.name || "" : "");
   const [paymentMethod, setPaymentMethod] = useState("Pix");
   const [gender, setGender] = useState("Prefiro não informar");
   const [salesChannel, setSalesChannel] = useState("Loja física");
@@ -1254,6 +1256,7 @@ export function PDV({
 
           {/* Área principal do PDV: prioriza busca e início da venda na primeira tela. */}
           <section
+            className="byse-pdv-gate"
             aria-label="Iniciar atendimento"
             style={{
               minHeight: "min(680px, calc(100vh - 190px))",
@@ -1600,6 +1603,7 @@ export function PDV({
           </section>
 
           {/* Configurações secundárias ficam abaixo da área principal e exigem rolagem. */}
+          {!isEmployee && (
           <section
             aria-label="Configurações de mensagens e cashback"
             style={{
@@ -1782,6 +1786,7 @@ export function PDV({
               </div>
             </div>
           </section>
+          )}
         </div>
       )}
 
@@ -1815,9 +1820,10 @@ export function PDV({
 
       {step === "order" && (
         <div
+          className="byse-pdv-order"
           style={{
             display: "grid",
-            gridTemplateColumns: device === "desktop" ? "2fr 1fr" : "1fr",
+            gridTemplateColumns: device === "desktop" ? "2fr 1fr" : "minmax(0, 1fr)",
             gap: 20,
           }}
         >
@@ -1935,7 +1941,7 @@ export function PDV({
               ))}
             </div>
 
-            <div
+            <div className="byse-pdv-products"
               style={{
                 display: "grid",
                 gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))",
@@ -2098,6 +2104,11 @@ export function PDV({
                     marginTop: 2,
                   }}
                 >
+                  {!isEmployee && (
+                    <option value="" style={{ backgroundColor: card, color: text }}>
+                      Loja (sem vendedor)
+                    </option>
+                  )}
                   {sellers.map((s) => (
                     <option
                       key={s.id || s.name}

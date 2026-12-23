@@ -3,6 +3,8 @@ import React, { useEffect, useState } from "react";
 import { FONT_DISPLAY, SUCCESS, DANGER, MONTH_NAMES } from "../data/constants";
 import { money, inputStyle } from "../utils/helpers";
 import { SectionTitle } from "../components/common";
+import { MoneyInput } from "../components/MoneyInput";
+import { DreCompare } from "./DreCompare";
 
 function DRE({ sales = [], card, border, subtext, accent, text }) {
   const year = new Date().getFullYear();
@@ -210,9 +212,9 @@ function DRE({ sales = [], card, border, subtext, accent, text }) {
       <div
         style={{
           display: "grid",
-          gridTemplateColumns: "repeat(4, minmax(0, 1fr))",
-          gap: 6,
-          marginBottom: 16,
+          gridTemplateColumns: "repeat(auto-fit, minmax(46px, 1fr))",
+          gap: 5,
+          marginBottom: 12,
         }}
       >
         <button
@@ -222,7 +224,8 @@ function DRE({ sales = [], card, border, subtext, accent, text }) {
             setEditingRevenue(false);
           }}
           style={{
-            padding: "9px 4px",
+            gridColumn: "1 / -1",
+            padding: "8px 4px",
             borderRadius: 8,
             border: `1px solid ${isAllYear ? accent : border}`,
             background: isAllYear ? accent : "transparent",
@@ -320,11 +323,10 @@ function DRE({ sales = [], card, border, subtext, accent, text }) {
                   flexWrap: "wrap",
                 }}
               >
-                <input
-                  type="number"
-                  step="0.01"
+                <MoneyInput
+                  allowNegative
                   value={revenueAdjustmentDraft}
-                  onChange={(event) => setRevenueAdjustmentDraft(event.target.value)}
+                  onChange={setRevenueAdjustmentDraft}
                   placeholder="Novo lançamento: 5 ou -5"
                   aria-label="Ajuste do faturamento em reais"
                   style={{
@@ -431,17 +433,17 @@ function DRE({ sales = [], card, border, subtext, accent, text }) {
           <div key={field.key} style={rowStyle}>
             <span style={{ fontSize: 13.5, fontWeight: 600 }}>{field.label}</span>
 
-            <input
-              type="number"
+            <MoneyInput
+              key={`${selMonth}-${field.key}`}
               disabled={isAllYear}
-              placeholder="R$ 0,00"
-              value={isAllYear ? "" : entries[selMonth]?.[field.key] ?? ""}
-              onChange={(event) => updateEntry(field.key, event.target.value)}
+              aria-label={field.label}
+              value={isAllYear ? sumField(field.key) : entries[selMonth]?.[field.key] ?? ""}
+              onChange={(value) => updateEntry(field.key, value)}
               style={{
                 ...inputStyle(border, text),
                 width: "100%",
                 minWidth: 0,
-                opacity: isAllYear ? 0.5 : 1,
+                opacity: isAllYear ? 0.6 : 1,
               }}
             />
 
@@ -483,6 +485,12 @@ function DRE({ sales = [], card, border, subtext, accent, text }) {
           </span>
         </div>
       </div>
+
+      <DreCompare
+        revenueByMonth={realRevByMonth.map((value, i) => value + (Number(entries[i]?.ajusteFaturamento) || 0))}
+        productsByMonth={entries.map((entry) => parseFloat(entry.produtos) || 0)}
+        {...{ card, border, subtext, accent, text }}
+      />
     </div>
   );
 }

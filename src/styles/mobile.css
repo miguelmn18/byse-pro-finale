@@ -1,0 +1,62 @@
+/* Layout de celular do BYSE PRO. Tudo fica dentro de .byse-mobile-root,
+   portanto a versão de computador não é afetada. */
+.byse-mobile-root { width: 100%; min-height: 100dvh; overflow: hidden; }
+.byse-mobile-shell { width: 100%; max-width: 560px; height: 100dvh; margin: 0 auto; display: flex; flex-direction: column; overflow: hidden; }
+.byse-mobile-header { min-height: 46px !important; padding: 6px 12px !important; padding-top: max(6px, env(safe-area-inset-top)) !important; }
+.byse-mobile-header button { min-width: 34px; height: 34px !important; }
+
+.byse-mobile-content { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; padding: 12px 12px 84px !important; }
+.byse-mobile-content > div, .byse-mobile-content > div > div { min-width: 0; max-width: 100%; }
+.byse-mobile-content img, .byse-mobile-content video, .byse-mobile-content canvas { max-width: 100%; }
+/* 16px evita o zoom automático do iPhone ao tocar num campo. */
+.byse-mobile-root input:not([type="checkbox"]):not([type="radio"]), .byse-mobile-root select, .byse-mobile-root textarea { font-size: 16px !important; }
+
+.byse-mobile-root .byse-title { margin-bottom: 12px !important; }
+.byse-mobile-root .byse-title h1 { font-size: 22px !important; line-height: 1.15; }
+.byse-mobile-root .byse-title p { font-size: 12px !important; }
+.byse-mobile-root .byse-hide-mobile { display: none !important; }
+
+/* Barra inferior */
+.byse-mobile-nav { flex: 0 0 auto; padding-bottom: env(safe-area-inset-bottom); }
+.byse-mobile-nav button { min-width: 0; min-height: 56px; padding: 7px 2px 6px !important; }
+.byse-mobile-nav button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10px !important; }
+
+/* Menu */
+.byse-menu-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+.byse-menu-grid button { border-radius: 12px; padding: 14px 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-height: 76px; cursor: pointer; }
+.byse-menu-grid span { font-size: 11.5px; font-weight: 600; text-align: center; line-height: 1.25; }
+
+/* Vendas */
+.byse-mobile-root .byse-stats { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; gap: 7px !important; }
+.byse-mobile-root .byse-stats > div { padding: 10px !important; }
+.byse-mobile-root .byse-stats > div > div:last-child { font-size: 16px !important; margin-top: 4px !important; }
+
+/* PDV: a busca começa no topo, sem o espaço vazio */
+.byse-mobile-root .byse-pdv-gate { min-height: 0 !important; padding: 0 0 12px !important; }
+.byse-mobile-root .byse-pdv-gate > div { padding: 16px 14px !important; border-radius: 14px !important; box-shadow: none !important; }
+.byse-mobile-root .byse-pdv-gate h2 { font-size: 19px !important; }
+
+/* Estoque: cada produto vira um cartão, sem rolagem lateral */
+.byse-mobile-root .byse-est-head { display: none !important; }
+.byse-mobile-root .byse-est-row { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; min-width: 0 !important; gap: 8px 10px; padding: 12px !important; align-items: start !important; }
+.byse-mobile-root .byse-est-name, .byse-mobile-root .byse-est-actions { grid-column: 1 / -1; min-width: 0; }
+.byse-mobile-root .byse-est-category { display: none; }
+.byse-mobile-root .byse-est-row [data-label]::before { content: attr(data-label); display: block; font-size: 10px; font-weight: 600; text-transform: uppercase; opacity: .55; margin-bottom: 2px; }
+.byse-mobile-root .byse-est-actions { justify-content: flex-end; }
+.byse-mobile-root .byse-est-actions button { min-width: 38px; min-height: 36px; }
+
+/* Vendedores */
+.byse-mobile-root .byse-seller-form { grid-template-columns: 1fr !important; }
+.byse-mobile-root .byse-seller-row { grid-template-columns: repeat(3, minmax(0, 1fr)) auto !important; gap: 6px 8px !important; padding: 12px !important; }
+.byse-mobile-root .byse-seller-row > div:first-child { grid-column: 1 / -1; }
+
+/* Botão da Suzy menor, para cobrir menos o conteúdo */
+@media (max-width: 900px) {
+  .suzy-fab { width: 46px !important; height: 46px !important; right: 12px !important; bottom: 74px !important; }
+  .suzy-fab > svg:first-child { display: none; }
+}
+
+/* PDV: tela do pedido dentro da largura do aparelho */
+.byse-mobile-root .byse-pdv-order { gap: 12px !important; }
+.byse-mobile-root .byse-pdv-order > div, .byse-mobile-root .byse-pdv-order > div > div { min-width: 0; max-width: 100%; }
+.byse-mobile-root .byse-pdv-products { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
