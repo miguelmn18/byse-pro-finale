@@ -1,5 +1,4 @@
 import { API_BASE } from "../utils/api";
-// @ts-nocheck
 
 import React, {
   useEffect,
@@ -37,12 +36,27 @@ import {
    VIP WELCOME
 ========================================================= */
 
+type VipWelcomeProps = {
+  accent: string;
+  device: string;
+  welcome?: {
+    mode?: string;
+    videoUrl?: string;
+    audioUrl?: string;
+    line1?: string;
+    line2?: string;
+    line3?: string;
+    line4?: string;
+  };
+  onDone: () => void;
+};
+
 function VipWelcome({
   accent,
   device,
   welcome,
   onDone,
-}) {
+}: VipWelcomeProps) {
   const [phase, setPhase] = useState(0);
 
   const w = welcome || {};
@@ -351,10 +365,15 @@ export function LoginScreen({
    PILL
 ========================================================= */
 
+type PillProps = {
+  children: React.ReactNode;
+  color?: string;
+};
+
 function Pill({
   children,
   color = "#888",
-}) {
+}: PillProps) {
   return (
     <span
       style={{
@@ -379,10 +398,15 @@ function Pill({
    SECTION LABEL
 ========================================================= */
 
+type SLabelProps = {
+  children: React.ReactNode;
+  subtext: string;
+};
+
 function SLabel({
   children,
   subtext,
-}) {
+}: SLabelProps) {
   return (
     <p
       style={{
@@ -404,12 +428,19 @@ function SLabel({
    HORIZONTAL BAR
 ========================================================= */
 
+type HBarProps = {
+  pct: number;
+  color?: string;
+  border: string;
+  h?: number;
+};
+
 function HBar({
   pct,
   color = "#888",
   border,
   h = 6,
-}) {
+}: HBarProps) {
   return (
     <div
       style={{
@@ -440,12 +471,19 @@ function HBar({
    WAVE CHART
 ========================================================= */
 
+type WaveChartProps = {
+  data: number[];
+  color: string;
+  height?: number;
+  gradId: string;
+};
+
 function WaveChart({
   data,
   color,
   height = 84,
   gradId,
-}) {
+}: WaveChartProps) {
   const max = Math.max(
     1,
     ...data
@@ -555,10 +593,15 @@ function WaveChart({
    LOGO
 ========================================================= */
 
+type LogoMarkProps = {
+  accent: string;
+  size?: number;
+};
+
 function LogoMark({
   accent,
   size = 34,
-}) {
+}: LogoMarkProps) {
   return (
     <div
       style={{
@@ -592,11 +635,17 @@ function LogoMark({
    SECTION TITLE
 ========================================================= */
 
+type SectionTitleProps = {
+  title: React.ReactNode;
+  sub?: React.ReactNode;
+  subtext: string;
+};
+
 function SectionTitle({
   title,
   sub,
   subtext,
-}) {
+}: SectionTitleProps) {
   return (
     <div
       className="byse-title"
@@ -638,6 +687,16 @@ function SectionTitle({
    STAT CARD
 ========================================================= */
 
+type StatCardProps = {
+  label: React.ReactNode;
+  value: React.ReactNode;
+  sub?: React.ReactNode;
+  card: string;
+  border: string;
+  subtext: string;
+  accent: string;
+};
+
 function StatCard({
   label,
   value,
@@ -646,7 +705,7 @@ function StatCard({
   border,
   subtext,
   accent,
-}) {
+}: StatCardProps) {
   return (
     <div
       style={{
@@ -704,12 +763,19 @@ function StatCard({
    FINANCE ROW
 ========================================================= */
 
+type FinanceRowProps = {
+  color: string;
+  label: React.ReactNode;
+  sub?: React.ReactNode;
+  value: React.ReactNode;
+};
+
 function FinanceRow({
   color,
   label,
   sub,
   value,
-}) {
+}: FinanceRowProps) {
   return (
     <div
       style={{
@@ -773,6 +839,17 @@ function FinanceRow({
    SINGLE DATE PICKER
 ========================================================= */
 
+type SingleDatePickerProps = {
+  initial: Date;
+  onConfirm: (date: Date) => void;
+  onCancel: () => void;
+  accent: string;
+  border: string;
+  card: string;
+  text: string;
+  subtext: string;
+};
+
 function SingleDatePicker({
   initial,
   onConfirm,
@@ -782,7 +859,7 @@ function SingleDatePicker({
   card,
   text,
   subtext,
-}) {
+}: SingleDatePickerProps) {
   const [sel, setSel] =
     useState(initial);
 
@@ -1059,6 +1136,18 @@ function SingleDatePicker({
    PERIOD MODAL
 ========================================================= */
 
+type PeriodModalProps = {
+  start: Date;
+  end: Date;
+  onConfirm: (start: Date, end: Date) => void;
+  onCancel: () => void;
+  accent: string;
+  border: string;
+  card: string;
+  text: string;
+  subtext: string;
+};
+
 function PeriodModal({
   start,
   end,
@@ -1069,7 +1158,7 @@ function PeriodModal({
   card,
   text,
   subtext,
-}) {
+}: PeriodModalProps) {
   const [
     draftStart,
     setDraftStart,
@@ -1083,7 +1172,7 @@ function PeriodModal({
   const [
     picking,
     setPicking,
-  ] = useState(null);
+  ] = useState<"start" | "end" | null>(null);
 
   if (picking) {
     return (
@@ -1305,6 +1394,17 @@ function PeriodModal({
    PERIOD HEADER
 ========================================================= */
 
+type PeriodHeaderProps = {
+  start: Date;
+  end: Date;
+  onChange: (start: Date, end: Date) => void;
+  accent: string;
+  card: string;
+  border: string;
+  text: string;
+  subtext: string;
+};
+
 function PeriodHeader({
   start,
   end,
@@ -1314,7 +1414,7 @@ function PeriodHeader({
   border,
   text,
   subtext,
-}) {
+}: PeriodHeaderProps) {
   const [
     showModal,
     setShowModal,
@@ -1322,11 +1422,11 @@ function PeriodHeader({
 
   const spanDays =
     Math.round(
-      (end - start) /
+      (end.getTime() - start.getTime()) /
         86400000
     ) + 1;
 
-  const shift = (dir) => {
+  const shift = (dir: number) => {
     const ns = new Date(start);
 
     ns.setDate(
@@ -1438,6 +1538,22 @@ function PeriodHeader({
    MENU GRID
 ========================================================= */
 
+type MenuGridItem = {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ size?: number; color?: string }>;
+};
+
+type MenuGridScreenProps = {
+  items: MenuGridItem[];
+  onNavigate: (id: string) => void;
+  card: string;
+  border: string;
+  subtext: string;
+  accent: string;
+  text: string;
+};
+
 function MenuGridScreen({
   items,
   onNavigate,
@@ -1446,7 +1562,7 @@ function MenuGridScreen({
   subtext,
   accent,
   text,
-}) {
+}: MenuGridScreenProps) {
   return (
     <div>
       <SectionTitle
